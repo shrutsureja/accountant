@@ -221,7 +221,7 @@ fun AddExpenseScreen(onSaved: () -> Unit, viewModel: AddViewModel = hiltViewMode
 }
 
 @Composable
-private fun CategoryQuickGrid(
+internal fun CategoryQuickGrid(
     categories: List<com.sureja.accountant.data.local.CategoryEntity>,
     selectedId: String?,
     showMore: Boolean,
@@ -256,7 +256,7 @@ private fun CategoryQuickGrid(
 }
 
 @Composable
-private fun QuickChoiceChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun QuickChoiceChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
@@ -271,7 +271,7 @@ private fun QuickChoiceChip(label: String, selected: Boolean, modifier: Modifier
 }
 
 @Composable
-private fun ExpenseAmountInput(value: String, onValueChange: (String) -> Unit) {
+internal fun ExpenseAmountInput(value: String, onValueChange: (String) -> Unit) {
     Surface(color = AccountantColors.BlueLight, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(horizontal = AccountantSpacing.base, vertical = AccountantSpacing.sm), verticalArrangement = Arrangement.spacedBy(AccountantSpacing.sm)) {
             Text("Amount", style = MaterialTheme.typography.labelLarge, color = AccountantColors.SecondaryText)

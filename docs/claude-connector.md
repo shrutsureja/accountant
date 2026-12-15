@@ -2,15 +2,19 @@
 
 ## Android home-screen widget
 
-The app ships a native widget (Jetpack Glance), listed as **Accountant** in the launcher's widget picker. It shows:
+The app ships a native widget (Jetpack Glance), listed as **Accountant** in the launcher's widget picker. It is meant to be used without opening the app. Its layout adapts to its size:
 
-- this month's confirmed spend, plus today's spend
-- the number of detected expenses waiting for review; tapping it opens Review
-- an **Add** button that opens Add Expense
+- **Small and wide (2 rows):** this month's confirmed spend, today's spend, the review count and an **Add** button.
+- **Large (about 4×4, the default):** the same header, then a scrollable list with:
+  - **To review**: the latest detected expenses. ✓ confirms one that already has a category, **Pick** opens a category chooser for one that doesn't, and ✕ ignores it (ignored expenses can be restored in the app).
+  - **Top categories**: this month's top 3 categories with bars.
+  - **Recent**: the last few confirmed expenses.
 
-It reads only from Room, so it works offline. It refreshes whenever local data changes while the app process is alive (UI, sync, SMS or notification capture), and every 30 minutes otherwise. Tapping the widget still goes through the app lock.
+**Add** opens a Quick Add sheet over the home screen, not the full app. It has an on-sheet number pad, category, paid-by and payment chips, and an optional "where or what" field. Saving closes the sheet and leaves you on the home screen. Android widgets cannot hold text fields, which is why typing happens in this sheet.
 
-The widget shows totals on the home screen even when the app lock is on.
+Everything reads from and writes to Room first, so the widget works offline. Changes are synced right away when online. The widget refreshes whenever local data changes while the app process is alive (UI, sync, SMS or notification capture), and every 30 minutes otherwise.
+
+The widget and the Quick Add sheet skip the app lock: totals, recent expenses and review items are visible on the home screen, and expenses can be added or reviewed without unlocking. Tapping a total or section title opens the app, which still asks for the lock.
 
 Code: `android/app/src/main/java/com/sureja/accountant/widget/`.
 

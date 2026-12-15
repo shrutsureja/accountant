@@ -85,7 +85,8 @@ private fun SpendingContent(data: SpendingData) {
             Column(GlanceModifier.defaultWeight()) { Headline(data, totalSize = 32) }
             data.categories.firstOrNull()?.let { top ->
                 Spacer(GlanceModifier.width(12.dp))
-                Column(horizontalAlignment = Alignment.End) {
+                // Fixed width so a long category name can never crowd out the totals.
+                Column(GlanceModifier.width(88.dp), horizontalAlignment = Alignment.End) {
                     Text("Top", style = TextStyle(color = WidgetColors.muted, fontSize = 13.sp))
                     Text(top.name, maxLines = 1, style = TextStyle(color = WidgetColors.text, fontWeight = FontWeight.Medium, fontSize = 15.sp))
                     Text(rupees(top.amountPaise), maxLines = 1, style = TextStyle(color = WidgetColors.muted, fontSize = 14.sp))

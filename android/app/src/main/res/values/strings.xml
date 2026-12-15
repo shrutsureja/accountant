@@ -1,4 +1,8 @@
 <resources>
-    <string name="widget_name">Accountant</string>
-    <string name="widget_description">This month\'s spend, expenses to review and quick add</string>
+    <string name="widget_name">Spending</string>
+    <string name="widget_description">This month\'s and today\'s spend, top categories and recent expenses</string>
+    <string name="review_widget_name">Review expenses</string>
+    <string name="review_widget_description">Confirm, categorise or ignore detected expenses</string>
+    <string name="quick_add_widget_name">Quick add</string>
+    <string name="quick_add_widget_description">Add an expense, or tap a category to add straight into it</string>
 </resources>

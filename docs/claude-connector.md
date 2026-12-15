@@ -1,20 +1,22 @@
 # Home-screen widget and Claude connector
 
-## Android home-screen widget
+## Android home-screen widgets
 
-The app ships a native widget (Jetpack Glance), listed as **Accountant** in the launcher's widget picker. It is meant to be used without opening the app. Its layout adapts to its size:
+The app has three native widgets (Jetpack Glance). They are listed under **Accountant** in the launcher's widget picker. Each does one job with large text, and you can add any combination:
 
-- **Small and wide (2 rows):** this month's confirmed spend, today's spend, the review count and an **Add** button.
-- **Large (about 4×4, the default):** the same header, then a scrollable list with:
-  - **To review**: the latest detected expenses. ✓ confirms one that already has a category, **Pick** opens a category chooser for one that doesn't, and ✕ ignores it (ignored expenses can be restored in the app).
-  - **Top categories**: this month's top 3 categories with bars.
-  - **Recent**: the last few confirmed expenses.
+| Widget | Default size | Shows |
+| --- | --- | --- |
+| **Spending** | 4×2 | This month's total and today's, in whole rupees. Wide: also the top category. Tall (4×3+): top 3 categories with bars and the last 4 expenses. Tapping opens the app. |
+| **Review expenses** | 4×3 | The review count and a scrolling list of up to 10 detected expenses. ✓ confirms one that has a category, **Pick** opens a category sheet (Confirm or Ignore), ✕ ignores. At 2×2 it shows just the count. |
+| **Quick add** | 4×2 | A big **Add** button. Wide: plus 2 shortcuts for your most-used categories. Tall (4×3+): Add plus 6 shortcuts. A shortcut opens the add sheet with that category already chosen. |
 
-**Add** opens a Quick Add sheet over the home screen, not the full app. It has an on-sheet number pad, category, paid-by and payment chips, and an optional "where or what" field. Saving closes the sheet and leaves you on the home screen. Android widgets cannot hold text fields, which is why typing happens in this sheet.
+**Add** and **Pick** open a sheet over the home screen, not the full app. It has an on-sheet number pad, category, paid-by and payment chips, and an optional "where or what" field. Saving closes the sheet and leaves you on the home screen. Android widgets cannot hold text fields, which is why typing happens in this sheet.
 
-Everything reads from and writes to Room first, so the widget works offline. Changes are synced right away when online. The widget refreshes whenever local data changes while the app process is alive (UI, sync, SMS or notification capture), and every 30 minutes otherwise.
+The widget that was on the home screen before this change becomes the **Spending** widget.
 
-The widget and the Quick Add sheet skip the app lock: totals, recent expenses and review items are visible on the home screen, and expenses can be added or reviewed without unlocking. Tapping a total or section title opens the app, which still asks for the lock.
+Everything reads from and writes to Room first, so the widgets work offline. Changes sync right away when online. Widgets refresh whenever local data changes while the app process is alive (UI, sync, SMS or notification capture), and every 30 minutes otherwise.
+
+The widgets and the sheet skip the app lock: totals, recent expenses and review items are visible on the home screen, and expenses can be added or reviewed without unlocking. Opening the app still asks for the lock.
 
 Code: `android/app/src/main/java/com/sureja/accountant/widget/`.
 

@@ -71,6 +71,7 @@ class QuickAddActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val reviewId = intent?.getStringExtra(EXTRA_REVIEW_ID)
+        val categoryId = intent?.getStringExtra(EXTRA_CATEGORY_ID)
         setContent {
             AccountantTheme {
                 val signedIn by authStore.hasSession.collectAsState(initial = null)
@@ -79,7 +80,7 @@ class QuickAddActivity : ComponentActivity() {
                         signedIn == null -> Unit
                         signedIn == false -> SignedOut(onOpenApp = ::openApp)
                         reviewId != null -> CategorizeSheet(reviewId, onDone = ::done, onOpenApp = ::openApp)
-                        else -> AddSheet(onDone = ::done, onOpenApp = ::openApp)
+                        else -> AddSheet(categoryId, onDone = ::done, onOpenApp = ::openApp)
                     }
                 }
             }
@@ -104,10 +105,14 @@ class QuickAddActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_REVIEW_ID = "com.sureja.accountant.extra.REVIEW_ID"
+        const val EXTRA_CATEGORY_ID = "com.sureja.accountant.extra.CATEGORY_ID"
 
-        fun addIntent(context: Context) = Intent(context, QuickAddActivity::class.java).apply {
+        /** Opens the add sheet, with [categoryId] already chosen when a category shortcut was tapped. */
+        fun addIntent(context: Context, categoryId: String? = null) = Intent(context, QuickAddActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            data = Uri.parse("accountant://quick/add")
+            // A distinct URI per shortcut keeps each widget tile's PendingIntent separate.
+            data = Uri.parse("accountant://quick/add/${categoryId ?: "any"}")
+            if (categoryId != null) putExtra(EXTRA_CATEGORY_ID, categoryId)
         }
 
         fun categorizeIntent(context: Context, transactionId: String) = Intent(context, QuickAddActivity::class.java).apply {
@@ -174,11 +179,11 @@ private fun SignedOut(onOpenApp: (String?) -> Unit) {
 }
 
 @Composable
-private fun AddSheet(onDone: (String) -> Unit, onOpenApp: (String?) -> Unit, viewModel: AddViewModel = hiltViewModel()) {
+private fun AddSheet(initialCategoryId: String?, onDone: (String) -> Unit, onOpenApp: (String?) -> Unit, viewModel: AddViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
     val lastPayment by viewModel.lastPayment.collectAsState()
     var amount by rememberSaveable { mutableStateOf("") }
-    var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var categoryId by rememberSaveable { mutableStateOf(initialCategoryId) }
     var memberId by rememberSaveable { mutableStateOf<String?>(null) }
     var payment by rememberSaveable { mutableStateOf<PaymentMethod?>(null) }
     var merchant by rememberSaveable { mutableStateOf("") }

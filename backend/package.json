@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.2",
     "hono": "^4.9.8",
     "zod": "^4.6.7"
   },

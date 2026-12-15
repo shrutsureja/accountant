@@ -12,3 +12,7 @@ Catalog resources are `/categories`, `/accounts`, and `/merchant-rules`. Analyti
 
 All timestamps are ISO 8601 with offsets. All money values are integer paise. Only structured SMS/notification fields are valid transaction data; raw message bodies are intentionally absent from the contract.
 
+
+## Claude connector
+
+`/mcp` is a read-only MCP server for Claude, protected by OAuth 2.1 with a username + PIN sign-in page at `/authorize`. See [claude-connector.md](claude-connector.md).

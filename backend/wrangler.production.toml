@@ -12,7 +12,14 @@ database_name = "accountant-production"
 database_id = "9e01a016-4ab4-4d62-b9e8-54b9faf0dc02"
 migrations_dir = "migrations"
 
+# OAuth clients, grants and tokens for the Claude connector (MCP at /mcp).
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "7ffe4450548a4d5687669323463fc2f3"
+
 [vars]
+HOUSEHOLD_UTC_OFFSET = "+05:30"
+PUBLIC_BASE_URL = "https://api.accountant.shrutsureja.com"
 ACCESS_TOKEN_TTL_SECONDS = "900"
 APP_MIN_VERSION_CODE = "1"
 APP_LATEST_VERSION_CODE = "14"

@@ -20,7 +20,7 @@ describe('app version policy', () => {
   });
 });
 
-import app from '../src/index';
+import { app } from '../src/app';
 it('version endpoint is available without authentication even for obsolete clients', async () => {
   const response = await app.request('/api/v1/app/version', {}, { APP_MIN_VERSION_CODE: '2', APP_LATEST_VERSION_CODE: '3' } as Bindings);
   expect(response.status).toBe(200);

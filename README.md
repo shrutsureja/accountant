@@ -6,7 +6,7 @@ Private, offline-first household expense tracking for Android. The repository co
 
 - `android/` — Kotlin, Jetpack Compose, Room, WorkManager, Hilt application.
 - `backend/` — Cloudflare Worker, Hono API, and D1 migrations.
-- `docs/` — API and local setup notes.
+- `docs/` — API and local setup notes, including the [home-screen widget and Claude connector](docs/claude-connector.md).
 
 ## Backend
 

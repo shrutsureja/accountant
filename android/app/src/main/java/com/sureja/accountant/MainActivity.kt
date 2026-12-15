@@ -54,7 +54,24 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var exporter: CsvExporter
     @Inject lateinit var pdfExporter: PdfSummaryExporter
     @Inject lateinit var smsScanner: SmsHistoryScanner
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState);SyncWorker.cancelPeriodic(this);setContent{AccountantTheme{AccountantRoot(::requestBiometric)}} }
+    /** Screen requested by a home-screen widget tap; consumed once the app is unlocked. */
+    internal val widgetTarget = mutableStateOf<String?>(null)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) widgetTarget.value = intent?.getStringExtra(EXTRA_OPEN)
+        SyncWorker.cancelPeriodic(this)
+        setContent{AccountantTheme{AccountantRoot(::requestBiometric)}}
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_OPEN)?.let { widgetTarget.value = it }
+    }
+    companion object {
+        const val EXTRA_OPEN = "com.sureja.accountant.extra.OPEN"
+        const val OPEN_ADD = "add"
+        const val OPEN_REVIEW = "review"
+    }
     override fun onStart() {
         super.onStart()
         if (NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)) {
@@ -135,6 +152,12 @@ private fun MainActivity.MainShell(session:SessionViewModel) {
     )
     val current by nav.currentBackStackEntryAsState()
     val route = current?.destination?.route
+    val widgetTarget by activity.widgetTarget
+    LaunchedEffect(widgetTarget) {
+        val destination = when (widgetTarget) { MainActivity.OPEN_ADD -> "add"; MainActivity.OPEN_REVIEW -> "review"; else -> null }
+        if (destination != null) nav.navigate(destination) { launchSingleTop = true }
+        activity.widgetTarget.value = null
+    }
     fun openFilteredTransactions(kind: String, id: String) {
         val filterId = if (kind == "category" && id == "uncategorized") UNCATEGORIZED_FILTER_ID else id
         nav.navigate("transactions/filter/$kind/${Uri.encode(filterId)}") { launchSingleTop = true }

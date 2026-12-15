@@ -1,32 +1,50 @@
-import { appVersionPolicy, requireSupportedVersion } from './version-policy';
-import { Hono } from 'hono';
-import { cors } from 'hono/cors';
-import type { Bindings, Variables } from './types';
-import { authRoutes } from './routes/auth';
-import { transactionRoutes } from './routes/transactions';
-import { catalogRoutes } from './routes/catalog';
-import { analyticsRoutes } from './routes/analytics';
-import { syncRoutes } from './routes/sync';
-import { requireAuth } from './middleware/auth';
-import { issueRoutes } from './routes/issues';
+import { OAuthProvider, insufficientScope, type OAuthResourceContext } from '@cloudflare/workers-oauth-provider';
+import { app } from './app';
+import { MCP_SCOPE } from './mcp/authorize';
+import { handleMcpRequest } from './mcp/server';
+import { parseUtcOffset } from './mcp/tools';
+import type { Bindings } from './types';
 
-const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+type McpProps = { userId: string; displayName: string };
 
-app.use('*', cors({ origin: '*', allowHeaders: ['Authorization','Content-Type','X-App-Version-Code'], allowMethods: ['GET','POST','PATCH','DELETE','OPTIONS'] }));
-app.get('/health', (c) => c.json({ status: 'ok', service: 'accountant-api' }));
-app.get('/api/v1/app/version', (c) => c.json(appVersionPolicy(c.env)));
-app.use('/api/v1/*', requireSupportedVersion);
-app.route('/api/v1/auth', authRoutes);
-app.use('/api/v1/*', requireAuth);
-app.route('/api/v1/transactions', transactionRoutes);
-app.route('/api/v1/analytics', analyticsRoutes);
-app.route('/api/v1/sync', syncRoutes);
-app.route('/api/v1/issues', issueRoutes);
-app.route('/api/v1', catalogRoutes);
-app.notFound((c) => c.json({ error: 'Not found' }, 404));
-app.onError((error, c) => {
-  console.error('request_failed', { path: c.req.path, message: error.message });
-  return c.json({ error: 'Something went wrong' }, 500);
-});
+/** The Claude connector: a read-only MCP endpoint behind OAuth. */
+const mcpHandler = {
+  async fetch(request: Request, env: Bindings, ctx: OAuthResourceContext<McpProps>): Promise<Response> {
+    if (!ctx.auth.scope.includes(MCP_SCOPE)) return insufficientScope(ctx.auth, [MCP_SCOPE]);
+    // A grant stops working as soon as its household member is removed or their PIN is disabled.
+    const user = await env.DB.prepare('SELECT pin_hash FROM users WHERE id=?').bind(ctx.props.userId).first<{ pin_hash: string }>();
+    if (!user || !user.pin_hash.startsWith('pbkdf2:')) {
+      return Response.json({ error: 'invalid_token' }, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } });
+    }
+    return handleMcpRequest(request, { db: env.DB, utcOffset: parseUtcOffset(env.HOUSEHOLD_UTC_OFFSET) });
+  },
+};
 
-export default app;
+const providers = new Map<string, OAuthProvider<Bindings>>();
+function providerFor(origin: string): OAuthProvider<Bindings> {
+  let provider = providers.get(origin);
+  if (!provider) {
+    provider = new OAuthProvider<Bindings>({
+      apiRoute: '/mcp',
+      apiHandler: mcpHandler as never,
+      defaultHandler: app as never,
+      authorizeEndpoint: '/authorize',
+      tokenEndpoint: '/oauth/token',
+      clientRegistrationEndpoint: '/oauth/register',
+      scopesSupported: [MCP_SCOPE],
+      requiredScopes: [MCP_SCOPE],
+      resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin], resource_name: 'Accountant' },
+      accessTokenTTL: 3600,
+      refreshTokenTTL: 30 * 24 * 3600,
+    });
+    providers.set(origin, provider);
+  }
+  return provider;
+}
+
+export default {
+  fetch(request: Request, env: Bindings, ctx: ExecutionContext): Promise<Response> {
+    const origin = (env.PUBLIC_BASE_URL || new URL(request.url).origin).replace(/\/+$/, '').toLowerCase();
+    return providerFor(origin).fetch(request, env, ctx);
+  },
+} satisfies ExportedHandler<Bindings>;

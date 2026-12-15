@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_name">Accountant</string>
+    <string name="widget_description">This month\'s spend, expenses to review and quick add</string>
+</resources>

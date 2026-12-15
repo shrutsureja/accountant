@@ -8,7 +8,13 @@ database_name = "accountant-db"
 database_id = "replace-with-production-d1-id"
 migrations_dir = "migrations"
 
+# OAuth clients, grants and tokens for the Claude connector (MCP at /mcp).
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "replace-with-local-kv-id"
+
 [vars]
+HOUSEHOLD_UTC_OFFSET = "+05:30"
 ACCESS_TOKEN_TTL_SECONDS = "900"
 
 APP_MIN_VERSION_CODE = "1"

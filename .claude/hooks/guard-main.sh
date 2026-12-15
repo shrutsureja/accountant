@@ -39,7 +39,13 @@ for segment in re.split(r"\n|&&|\|\||;|\|", cmd):
     if i >= len(words):
         continue
     sub, args = words[i], words[i + 1:]
-    if sub in ("switch", "checkout") and any(a in ("-c", "-C", "--create", "-b", "-B") for a in args):
+    create_letters = {"switch": "cC", "checkout": "bB"}.get(sub, "")
+    # Short flags may be combined, e.g. `git switch -qc topic` or `git checkout -qb topic`.
+    if create_letters and any(
+        a in ("--create", "--force-create") or
+        (a.startswith("-") and not a.startswith("--") and any(ch in a[1:] for ch in create_letters))
+        for a in args
+    ):
         branch = "(new branch)"
     elif sub == "commit" and branch == "main":
         deny("Do not commit on main. Create a branch first (git switch -c <topic>), commit there, and open a pull request.")

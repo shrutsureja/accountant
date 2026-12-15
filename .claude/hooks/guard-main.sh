@@ -39,12 +39,14 @@ for segment in re.split(r"\n|&&|\|\||;|\|", cmd):
     if i >= len(words):
         continue
     sub, args = words[i], words[i + 1:]
+    # Options end at "--"; anything after it is a path, e.g. `git checkout -- -budget.csv`.
+    options = args[:args.index("--")] if "--" in args else args
     create_letters = {"switch": "cC", "checkout": "bB"}.get(sub, "")
     # Short flags may be combined, e.g. `git switch -qc topic` or `git checkout -qb topic`.
     if create_letters and any(
         a in ("--create", "--force-create") or
         (a.startswith("-") and not a.startswith("--") and any(ch in a[1:] for ch in create_letters))
-        for a in args
+        for a in options
     ):
         branch = "(new branch)"
     elif sub == "commit" and branch == "main":

@@ -16,3 +16,5 @@ dist/
 scripts/reset_account_pin.py
 __pycache__/
 *.p12
+
+.claude/settings.local.json

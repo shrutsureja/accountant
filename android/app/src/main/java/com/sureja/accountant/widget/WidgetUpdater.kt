@@ -1,7 +1,6 @@
 package com.sureja.accountant.widget
 
 import android.content.Context
-import androidx.glance.appwidget.updateAll
 import com.sureja.accountant.data.local.AccountantDao
 import com.sureja.accountant.data.preferences.AuthStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -12,12 +11,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Refreshes the home-screen widget whenever its local data changes while the app process
+ * Refreshes the home-screen widgets whenever their local data changes while the app process
  * is alive (UI, sync worker, SMS receiver or notification listener). Month and day
  * rollover is covered by the widget's periodic update.
  */
@@ -32,11 +32,11 @@ class WidgetUpdater @Inject constructor(
     @OptIn(FlowPreview::class)
     fun start() {
         scope.launch {
-            widgetSummary(dao, store)
+            combine(spendingData(dao, store), reviewData(dao, store), quickAddData(dao, store)) { a, b, c -> Triple(a, b, c) }
                 .distinctUntilChanged()
                 .drop(1)
                 .debounce(500)
-                .collect { runCatching { AccountantWidget().updateAll(context) } }
+                .collect { updateAllWidgets(context) }
         }
     }
 }

@@ -22,7 +22,7 @@ Code: `android/app/src/main/java/com/sureja/accountant/widget/`.
 
 ## Claude connector (MCP)
 
-The Worker serves a read-only [MCP](https://modelcontextprotocol.io) server at `/mcp`, protected by OAuth 2.1 (`@cloudflare/workers-oauth-provider`). With the connector added, Claude can answer questions about household spending. The Claude Android app can also build custom home-screen widgets from this data ("make me a widget with this month's spend by category").
+The Worker serves an [MCP](https://modelcontextprotocol.io) server at `/mcp`, protected by OAuth 2.1 (`@cloudflare/workers-oauth-provider`). With the connector added, Claude can answer questions about household spending and add expenses when asked. The Claude Android app can also build custom home-screen widgets from this data ("make me a widget with this month's spend by category").
 
 ### Tools
 
@@ -33,8 +33,20 @@ The Worker serves a read-only [MCP](https://modelcontextprotocol.io) server at `
 | `get_daily_totals` | Spend per day of a month |
 | `list_transactions` | Expenses filtered by dates, text, category, member, status (max 100) |
 | `list_categories` | Category and member names for filters |
+| `add_expense` | Adds one confirmed expense, marked as added by AI (the only write tool) |
 
-All tools are read-only and cover the whole household, matching what the app shows. Periods use `HOUSEHOLD_UTC_OFFSET` (default `+05:30`), so totals match the app. Money is returned as integer paise plus a formatted ₹ string. Fingerprints, source references and raw message data are never returned.
+Every tool except `add_expense` only reads. They cover the whole household, matching what the app shows. Periods use `HOUSEHOLD_UTC_OFFSET` (default `+05:30`), so totals match the app. Money is returned as integer paise plus a formatted ₹ string. Fingerprints, source references and raw message data are never returned.
+
+### Adding expenses
+
+`add_expense` takes `amount` in rupees (up to 2 decimals) and a `category` name, both required, plus optional `paidBy`, `paymentMethod` (default `CASH`, as in the app), `merchant`, `note` and `date` (default today, never in the future).
+
+- **Who paid:** without `paidBy`, the expense is paid by the member who signed in to the connector. That member is always recorded as the creator.
+- **Marked as AI:** the row gets `created_via = 'AI'` (migration `0008`). The app shows a purple **✦ AI** chip on the expense row, **✦ Added by AI** in its edit dialog, and "AI" on the Spending widget. Sync keeps the mark when the expense is edited in the app. `list_transactions` returns it as `addedVia`.
+- **Duplicates:** if a confirmed expense with the same amount and category, or a detected one with the same amount, already exists on that day, nothing is saved and the match is returned. A detected match means the SMS or notification already captured it, so the user should confirm it in Review instead. The assistant passes `allowDuplicate: true` only after the user says it is a separate expense.
+- Bad input (an unknown category or member, a future date, more than 2 decimals) returns a message listing the valid choices, and nothing is saved.
+
+The OAuth scope is still named `accountant:read`, so existing connections keep working without signing in again.
 
 ### Sign-in
 

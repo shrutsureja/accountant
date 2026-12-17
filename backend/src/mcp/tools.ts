@@ -1,22 +1,29 @@
 import { z } from 'zod';
 
 /**
- * Read-only tools that the Claude connector exposes. Every figure covers the whole
- * household, the same view the app's Home and Reports screens show.
+ * Tools that the Claude connector exposes. Every figure covers the whole household, the
+ * same view the app's Home and Reports screens show. All tools read, except add_expense,
+ * which adds one confirmed expense marked as added by AI.
  *
  * Period bounds are built in the household's local offset in the same string form the
  * Android app stores (`2026-12-01T00:00+05:30`), so totals match the app exactly.
  */
 
-export type ToolContext = { db: D1Database; utcOffset: string; now?: Date };
+/** `userId` is the household member who signed in to the connector. */
+export type ToolContext = { db: D1Database; utcOffset: string; userId?: string; now?: Date };
 
 type ToolDefinition = {
   name: string;
   title: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** Set on the one tool that changes data. */
+  writes?: boolean;
   run: (args: unknown, ctx: ToolContext) => Promise<unknown>;
 };
+
+/** A problem with what the assistant asked for. Its message is shown to the assistant as is. */
+export class ToolInputError extends Error {}
 
 const monthArg = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM').optional();
 const dateArg = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
@@ -176,7 +183,7 @@ const listTransactionsInput = z.object({
 const listTransactions: ToolDefinition = {
   name: 'list_transactions',
   title: 'List expenses',
-  description: 'Individual expenses, newest first. Filter by date range (inclusive, YYYY-MM-DD), merchant or note text, category name, family member name, or status (CONFIRMED by default; DETECTED means waiting for review). Amounts are Indian rupees.',
+  description: 'Individual expenses, newest first. Filter by date range (inclusive, YYYY-MM-DD), merchant or note text, category name, family member name, or status (CONFIRMED by default; DETECTED means waiting for review). addedVia is AI for expenses an assistant added. Amounts are Indian rupees.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -200,7 +207,7 @@ const listTransactions: ToolDefinition = {
     if (input.category) { where.push('c.name=? COLLATE NOCASE'); binds.push(input.category); }
     if (input.member) { where.push('(u.display_name=? COLLATE NOCASE OR u.username=? COLLATE NOCASE)'); binds.push(input.member, input.member); }
     const rows = await ctx.db.prepare(`SELECT t.id, t.amount_paise amountPaise, t.occurred_at occurredAt, t.merchant, t.note, t.payment_method paymentMethod,
-        t.source, t.status, COALESCE(c.name,'Not categorized') category, u.display_name paidBy, a.name account
+        t.source, t.status, t.created_via addedVia, COALESCE(c.name,'Not categorized') category, u.display_name paidBy, a.name account
       FROM transactions t LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN users u ON u.id=t.paid_by_user_id LEFT JOIN accounts a ON a.id=t.account_id
       WHERE ${where.join(' AND ')} ORDER BY t.occurred_at DESC LIMIT ?`)
       .bind(...binds, input.limit).all<Record<string, string | number | null>>();
@@ -209,6 +216,7 @@ const listTransactions: ToolDefinition = {
       transactions: (rows.results ?? []).map((row) => ({
         id: row.id, occurredAt: row.occurredAt, amount: money(Number(row.amountPaise)), merchant: row.merchant, note: row.note,
         category: row.category, paidBy: row.paidBy, paymentMethod: row.paymentMethod, account: row.account, source: row.source,
+        addedVia: row.addedVia ?? 'APP',
       })),
     };
   },
@@ -228,8 +236,121 @@ const listCategories: ToolDefinition = {
   },
 };
 
-export const tools: ToolDefinition[] = [getDashboard, getCategories, getDaily, listTransactions, listCategories];
+const MAX_RUPEES = 9_999_999.99; // The app's amount field allows 7 digits before the decimal point.
 
-export const toolList = () => tools.map(({ name, title, description, inputSchema }) => ({
-  name, title, description, inputSchema, annotations: { readOnlyHint: true, openWorldHint: false },
+const addExpenseInput = z.object({
+  amount: z.number().positive().max(MAX_RUPEES),
+  category: z.string().trim().min(1).max(80),
+  paidBy: z.string().trim().min(1).max(80).optional(),
+  paymentMethod: z.enum(['CASH', 'UPI', 'OTHER']).default('CASH'),
+  merchant: z.string().trim().max(80).optional(),
+  note: z.string().trim().max(200).optional(),
+  date: dateArg.optional(),
+  allowDuplicate: z.boolean().default(false),
+});
+
+/** Rupees as the assistant gives them to integer paise, refusing fractions of a paisa. */
+export function rupeesToPaise(amount: number): number {
+  const paise = Math.round(amount * 100);
+  if (Math.abs(amount * 100 - paise) > 1e-6) throw new ToolInputError('amount can have at most 2 decimal places.');
+  return paise;
+}
+
+/** The expense time: now for today, midday for an earlier day. Same string form the app stores. */
+export function expenseTime(date: string, ctx: ToolContext): string {
+  const now = ctx.now ?? new Date();
+  if (date !== localToday(ctx)) return `${date}T12:00:00.000${ctx.utcOffset}`;
+  const local = new Date(now.getTime() + offsetMinutes(ctx.utcOffset) * 60_000).toISOString();
+  return `${date}T${local.slice(11, 23)}${ctx.utcOffset}`;
+}
+
+const addExpense: ToolDefinition = {
+  name: 'add_expense',
+  title: 'Add an expense',
+  description: 'Adds one expense to the household tracker, marked in the app as added by AI. Use it only when the user asks you to record an expense, and only once per expense. '
+    + 'amount is in Indian rupees (249.5 means ₹249.50). category must be one of the names list_categories returns. paidBy is the family member who paid; leave it out when the user does not say, and the signed-in member is used. '
+    + 'date defaults to today and cannot be in the future. paymentMethod defaults to CASH. If a matching expense (same amount, category and day) already exists, nothing is added and the match is returned: '
+    + 'ask the user, and call again with allowDuplicate true only if it really is a separate expense.',
+  writes: true,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      amount: { type: 'number', exclusiveMinimum: 0, maximum: MAX_RUPEES, description: 'Amount in rupees, up to 2 decimal places.' },
+      category: { type: 'string', maxLength: 80, description: 'Category name, as list_categories returns it.' },
+      paidBy: { type: 'string', maxLength: 80, description: 'Name of the family member who paid. Defaults to the signed-in member.' },
+      paymentMethod: { type: 'string', enum: ['CASH', 'UPI', 'OTHER'], default: 'CASH' },
+      merchant: { type: 'string', maxLength: 80, description: 'Where or what, for example "Big Bazaar" or "Auto rickshaw".' },
+      note: { type: 'string', maxLength: 200 },
+      date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Day of the expense, YYYY-MM-DD. Defaults to today.' },
+      allowDuplicate: { type: 'boolean', default: false, description: 'Add even if a matching expense exists. Only after the user confirms.' },
+    },
+    required: ['amount', 'category'],
+    additionalProperties: false,
+  },
+  async run(args, ctx) {
+    if (!ctx.userId) throw new ToolInputError('Sign in to the connector again to add expenses.');
+    const input = addExpenseInput.parse(args ?? {});
+    const amountPaise = rupeesToPaise(input.amount);
+    const today = localToday(ctx);
+    const date = input.date ?? today;
+    if (date > today) throw new ToolInputError(`date ${date} is in the future. Today is ${today}.`);
+
+    const [category, payer, signedIn] = await Promise.all([
+      ctx.db.prepare('SELECT id, name FROM categories WHERE name=? COLLATE NOCASE AND deleted_at IS NULL AND active=1').bind(input.category).first<{ id: string; name: string }>(),
+      input.paidBy
+        ? ctx.db.prepare('SELECT id, display_name name FROM users WHERE display_name=? COLLATE NOCASE OR username=? COLLATE NOCASE').bind(input.paidBy, input.paidBy).first<{ id: string; name: string }>()
+        : ctx.db.prepare('SELECT id, display_name name FROM users WHERE id=?').bind(ctx.userId).first<{ id: string; name: string }>(),
+      ctx.db.prepare('SELECT display_name name FROM users WHERE id=?').bind(ctx.userId).first<{ name: string }>(),
+    ]);
+    if (!category) {
+      const names = await ctx.db.prepare('SELECT name FROM categories WHERE deleted_at IS NULL AND active=1 ORDER BY name').all<{ name: string }>();
+      throw new ToolInputError(`No category named "${input.category}". Use one of: ${(names.results ?? []).map((row) => row.name).join(', ')}.`);
+    }
+    if (!payer) {
+      const names = await ctx.db.prepare('SELECT display_name name FROM users ORDER BY display_name').all<{ name: string }>();
+      throw new ToolInputError(`No family member named "${input.paidBy}". Use one of: ${(names.results ?? []).map((row) => row.name).join(', ')}, or leave paidBy out.`);
+    }
+
+    if (!input.allowDuplicate) {
+      const match = await ctx.db.prepare(`SELECT t.id, t.occurred_at occurredAt, t.merchant, t.status, u.display_name paidBy FROM transactions t LEFT JOIN users u ON u.id=t.paid_by_user_id
+        WHERE t.amount_paise=? AND (t.category_id=? OR t.status='DETECTED') AND t.status IN ('CONFIRMED','DETECTED') AND t.deleted_at IS NULL AND t.occurred_at>=? AND t.occurred_at<?
+        ORDER BY t.occurred_at DESC LIMIT 1`)
+        .bind(amountPaise, category.id, at(date, ctx), at(addDays(date, 1), ctx)).first<{ id: string; occurredAt: string; merchant: string | null; status: string; paidBy: string }>();
+      if (match) {
+        return {
+          added: false,
+          reason: match.status === 'DETECTED'
+            ? 'An expense with this amount on this day was already captured from an SMS or notification and is waiting for review in the app. Ask the user to confirm it there instead.'
+            : 'A matching expense already exists. Ask the user whether this is a separate expense before calling again with allowDuplicate true.',
+          existing: { id: match.id, occurredAt: match.occurredAt, amount: money(amountPaise), merchant: match.merchant, paidBy: match.paidBy, status: match.status },
+        };
+      }
+    }
+
+    const id = crypto.randomUUID();
+    const occurredAt = expenseTime(date, ctx);
+    const timestamp = (ctx.now ?? new Date()).toISOString();
+    const merchant = input.merchant || null;
+    const note = input.note || null;
+    await ctx.db.prepare(`INSERT INTO transactions (id,amount_paise,currency,category_id,paid_by_user_id,payment_method,account_id,merchant,note,occurred_at,source,status,created_by_user_id,updated_by_user_id,created_at,updated_at,client_updated_at,version,created_via)
+      VALUES (?,?,'INR',?,?,?,NULL,?,?,?,'MANUAL','CONFIRMED',?,?,?,?,?,1,'AI')`)
+      .bind(id, amountPaise, category.id, payer.id, input.paymentMethod, merchant, note, occurredAt, ctx.userId, ctx.userId, timestamp, timestamp, timestamp).run();
+    return {
+      added: true,
+      expense: {
+        id, date, occurredAt, amount: money(amountPaise), category: category.name, paidBy: payer.name,
+        paymentMethod: input.paymentMethod, merchant, note, addedBy: signedIn?.name ?? null, addedVia: 'AI',
+      },
+      message: 'Saved. It appears in the app, marked as added by AI, the next time the app syncs.',
+    };
+  },
+};
+
+export const tools: ToolDefinition[] = [getDashboard, getCategories, getDaily, listTransactions, listCategories, addExpense];
+
+export const toolList = () => tools.map(({ name, title, description, inputSchema, writes }) => ({
+  name, title, description, inputSchema,
+  annotations: writes
+    ? { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+    : { readOnlyHint: true, openWorldHint: false },
 }));

@@ -31,7 +31,7 @@ import javax.inject.Singleton
 object AppModule {
     private val refreshLock = Any()
 
-    @Provides @Singleton fun database(@ApplicationContext context: Context): AccountantDatabase = Room.databaseBuilder(context,AccountantDatabase::class.java,"accountant.db").build()
+    @Provides @Singleton fun database(@ApplicationContext context: Context): AccountantDatabase = Room.databaseBuilder(context,AccountantDatabase::class.java,"accountant.db").addMigrations(AccountantDatabase.MIGRATION_1_2).build()
     @Provides fun dao(db: AccountantDatabase): AccountantDao = db.dao()
     @Provides @Singleton fun json(): Json = Json { ignoreUnknownKeys=true; explicitNulls=false; encodeDefaults=true }
     @Provides @Singleton fun api(store: AuthStore,json: Json): AccountantApi {

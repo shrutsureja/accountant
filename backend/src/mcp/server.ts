@@ -1,5 +1,5 @@
 import { ZodError } from 'zod';
-import { tools, toolList, type ToolContext } from './tools';
+import { ToolInputError, tools, toolList, type ToolContext } from './tools';
 
 /**
  * A stateless MCP server over Streamable HTTP. It answers every POST with a single JSON
@@ -9,7 +9,8 @@ import { tools, toolList, type ToolContext } from './tools';
 
 const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const SERVER_INFO = { name: 'accountant', title: 'Accountant', version: '1.0.0' };
-const INSTRUCTIONS = 'Read-only access to the household expense tracker. All amounts are Indian rupees (INR); every tool returns both integer paise and a formatted value. Start with get_spending_dashboard.';
+const INSTRUCTIONS = 'Access to the household expense tracker. All amounts are Indian rupees (INR); every tool returns both integer paise and a formatted value. Start with get_spending_dashboard. '
+  + 'Every tool only reads, except add_expense, which records one expense. Use it only when the user asks you to add an expense.';
 
 type JsonRpcRequest = { jsonrpc?: string; id?: string | number | null; method?: unknown; params?: Record<string, unknown> };
 
@@ -50,8 +51,10 @@ async function handleMessage(message: JsonRpcRequest, ctx: ToolContext) {
       } catch (error) {
         const text = error instanceof ZodError
           ? `Invalid arguments: ${error.issues.map((issue) => `${issue.path.join('.') || 'input'} ${issue.message}`).join('; ')}`
-          : 'The tool could not read the expense data. Please try again.';
-        if (!(error instanceof ZodError)) console.error('mcp_tool_failed', { tool: tool.name, message: (error as Error)?.message });
+          : error instanceof ToolInputError
+            ? error.message
+            : tool.writes ? 'The expense was not saved. Please try again.' : 'The tool could not read the expense data. Please try again.';
+        if (!(error instanceof ZodError) && !(error instanceof ToolInputError)) console.error('mcp_tool_failed', { tool: tool.name, message: (error as Error)?.message });
         return result(message.id, { content: [{ type: 'text', text }], isError: true });
       }
     }

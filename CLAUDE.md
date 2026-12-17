@@ -23,7 +23,7 @@ Private, offline-first household expense tracker.
 
 - Money is always integer paise. Timestamps are ISO 8601 with an offset. Period bounds use the household offset (`+05:30`) in the form the app stores (`2026-12-01T00:00+05:30`).
 - Raw SMS and notification bodies are never stored, synced, or returned. Only the structured fields are.
-- The Claude connector (`/mcp`) is read-only. Adding a write tool is a product decision: ask first.
+- The Claude connector (`/mcp`) only reads, except `add_expense`, which saves expenses with `created_via = 'AI'` so the app can mark them. Adding any other write tool is a product decision: ask first.
 - Never run `scripts/provision_local_pins.py` or local test data against production D1. Production D1 and KV changes (`--remote`) need explicit approval.
 - Do not read or print secrets: keystores (`*.p12`, `*.jks`), `backend/.dev.vars`, `android/app/google-services.json`, `android/local.properties`.
 - Production config is `backend/wrangler.production.toml`. Always pass `--config wrangler.production.toml` for production commands.

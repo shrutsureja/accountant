@@ -17,10 +17,6 @@ migrations_dir = "migrations"
 binding = "OAUTH_KV"
 id = "7ffe4450548a4d5687669323463fc2f3"
 
-# Workers AI, for voice input (translation and Clairic extraction).
-[ai]
-binding = "AI"
-
 [vars]
 HOUSEHOLD_UTC_OFFSET = "+05:30"
 PUBLIC_BASE_URL = "https://api.accountant.shrutsureja.com"

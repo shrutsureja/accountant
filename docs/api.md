@@ -12,7 +12,6 @@ Catalog resources are `/categories`, `/accounts`, and `/merchant-rules`. Analyti
 
 All timestamps are ISO 8601 with offsets. All money values are integer paise. Only structured SMS/notification fields are valid transaction data; raw message bodies are intentionally absent from the contract.
 
-`POST /voice/parse` takes one recorded expense as a multipart `audio` file (at most 2 MB) and returns draft expenses with `needed` and `guessed` field lists. Nothing is stored; the app saves what the user confirms. See [voice-input.md](voice-input.md).
 
 ## Claude connector
 

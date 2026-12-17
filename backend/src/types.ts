@@ -15,6 +15,16 @@ export type Bindings = {
   APP_LATEST_VERSION_NAME?: string;
   JWT_SECRET: string;
   ACCESS_TOKEN_TTL_SECONDS?: string;
+  /** Workers AI: translation and Clairic extraction for voice input. */
+  AI: Ai;
+  /** ElevenLabs speech-to-text. Voice input answers 503 until this secret is set. */
+  ELEVENLABS_API_KEY?: string;
+  /** "true" sends enable_logging=false (ElevenLabs zero retention, enterprise accounts only). */
+  ELEVENLABS_ZERO_RETENTION?: string;
+  /** ElevenLabs model, default scribe_v2. */
+  VOICE_STT_MODEL?: string;
+  /** Workers AI model that rewrites a non-English transcript in English. */
+  VOICE_TRANSLATE_MODEL?: string;
 };
 
 export type AuthUser = { userId: string; deviceId: string };

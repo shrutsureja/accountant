@@ -9,6 +9,7 @@ import { analyticsRoutes } from './routes/analytics';
 import { syncRoutes } from './routes/sync';
 import { requireAuth } from './middleware/auth';
 import { issueRoutes } from './routes/issues';
+import { voiceRoutes } from './routes/voice';
 import { authorizeRoutes } from './mcp/authorize';
 
 export const app = new Hono<{ Bindings: Bindings; Variables: Variables }>();
@@ -24,6 +25,7 @@ app.route('/api/v1/transactions', transactionRoutes);
 app.route('/api/v1/analytics', analyticsRoutes);
 app.route('/api/v1/sync', syncRoutes);
 app.route('/api/v1/issues', issueRoutes);
+app.route('/api/v1/voice', voiceRoutes);
 app.route('/api/v1', catalogRoutes);
 app.notFound((c) => c.json({ error: 'Not found' }, 404));
 app.onError((error, c) => {

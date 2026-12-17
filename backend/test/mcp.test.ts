@@ -153,17 +153,17 @@ describe('add_expense', () => {
 
   it('uses the named payer, payment method and an earlier date', async () => {
     const ctx = fakeD1();
-    const data = (await call(ctx, 'add_expense', { amount: 49.99, category: 'Food', paidBy: 'alpa', paymentMethod: 'UPI', date: '2026-12-10', note: 'Milk' })).structuredContent;
+    const data = (await call(ctx, 'add_expense', { amount: 49.99, category: 'Food', merchant: 'Dairy', paidBy: 'alpa', paymentMethod: 'UPI', date: '2026-12-10', note: 'Milk' })).structuredContent;
     expect(row(ctx, data.expense.id)).toMatchObject({ amount_paise: 4_999, paid_by_user_id: 'u2', created_by_user_id: 'u1', payment_method: 'UPI', occurred_at: '2026-12-10T12:00:00.000+05:30', note: 'Milk' });
     expect(data.expense.paidBy).toBe('Alpa');
   });
 
   it('refuses a likely duplicate unless allowed, and points at expenses waiting for review', async () => {
     const ctx = fakeD1();
-    const duplicate = (await call(ctx, 'add_expense', { amount: 250, category: 'Food' })).structuredContent;
+    const duplicate = (await call(ctx, 'add_expense', { amount: 250, category: 'Food', merchant: 'Big Bazaar' })).structuredContent;
     expect(duplicate).toMatchObject({ added: false, existing: { merchant: 'Big Bazaar', status: 'CONFIRMED' } });
-    expect((await call(ctx, 'add_expense', { amount: 250, category: 'Food', allowDuplicate: true })).structuredContent.added).toBe(true);
-    const detected = (await call(ctx, 'add_expense', { amount: 70, category: 'Fuel' })).structuredContent;
+    expect((await call(ctx, 'add_expense', { amount: 250, category: 'Food', merchant: 'Big Bazaar', allowDuplicate: true })).structuredContent.added).toBe(true);
+    const detected = (await call(ctx, 'add_expense', { amount: 70, category: 'Fuel', merchant: 'Pump' })).structuredContent;
     expect(detected.added).toBe(false);
     expect(detected.reason).toMatch(/waiting for review/);
   });
@@ -172,15 +172,18 @@ describe('add_expense', () => {
     const ctx = fakeD1();
     const count = () => (ctx.sql as any).prepare('SELECT COUNT(*) n FROM transactions').get().n;
     const before = count();
-    const category = await call(ctx, 'add_expense', { amount: 10, category: 'Movies' });
+    const category = await call(ctx, 'add_expense', { amount: 10, category: 'Movies', merchant: 'PVR' });
     expect(category.isError).toBe(true);
     expect(category.content[0]?.text).toBe('No category named "Movies". Use one of: Food, Fuel.');
-    expect((await call(ctx, 'add_expense', { amount: 10, category: 'Food', paidBy: 'Bob' })).content[0]?.text).toMatch(/^No family member named "Bob". Use one of: Alpa, Shrut/);
-    expect((await call(ctx, 'add_expense', { amount: 10, category: 'Food', date: '2026-12-16' })).content[0]?.text).toMatch(/in the future/);
-    expect((await call(ctx, 'add_expense', { amount: 10.555, category: 'Food' })).content[0]?.text).toMatch(/2 decimal places/);
-    expect((await call(ctx, 'add_expense', { amount: -5, category: 'Food' })).content[0]?.text).toMatch(/^Invalid arguments: amount/);
-    expect((await call(ctx, 'add_expense', { category: 'Food' })).isError).toBe(true);
-    expect((await call({ ...ctx, userId: undefined }, 'add_expense', { amount: 10, category: 'Food' })).content[0]?.text).toMatch(/Sign in/);
+    expect((await call(ctx, 'add_expense', { amount: 10, category: 'Food', merchant: 'Shop', paidBy: 'Bob' })).content[0]?.text).toMatch(/^No family member named "Bob". Use one of: Alpa, Shrut/);
+    expect((await call(ctx, 'add_expense', { amount: 10, category: 'Food', merchant: 'Shop', date: '2026-12-16' })).content[0]?.text).toMatch(/in the future/);
+    expect((await call(ctx, 'add_expense', { amount: 10.555, category: 'Food', merchant: 'Shop' })).content[0]?.text).toMatch(/2 decimal places/);
+    expect((await call(ctx, 'add_expense', { amount: -5, category: 'Food', merchant: 'Shop' })).content[0]?.text).toMatch(/^Invalid arguments: amount/);
+    expect((await call(ctx, 'add_expense', { category: 'Food', merchant: 'Shop' })).content[0]?.text).toMatch(/^Invalid arguments: amount/);
+    expect((await call(ctx, 'add_expense', { amount: 10, merchant: 'Shop' })).content[0]?.text).toMatch(/^Invalid arguments: category/);
+    expect((await call(ctx, 'add_expense', { amount: 10, category: 'Food' })).content[0]?.text).toMatch(/^Invalid arguments: merchant/);
+    expect((await call(ctx, 'add_expense', { amount: 10, category: 'Food', merchant: '   ' })).content[0]?.text).toMatch(/merchant is required: the shop or item name/);
+    expect((await call({ ...ctx, userId: undefined }, 'add_expense', { amount: 10, category: 'Food', merchant: 'Shop' })).content[0]?.text).toMatch(/Sign in/);
     expect(count()).toBe(before);
   });
 });

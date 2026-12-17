@@ -39,7 +39,7 @@ Every tool except `add_expense` only reads. They cover the whole household, matc
 
 ### Adding expenses
 
-`add_expense` takes `amount` in rupees (up to 2 decimals) and a `category` name, both required, plus optional `paidBy`, `paymentMethod` (default `CASH`, as in the app), `merchant`, `note` and `date` (default today, never in the future).
+`add_expense` requires `amount` in rupees (up to 2 decimals), `merchant` (the shop or item name) and a `category` name. The tool tells the assistant to ask the user for any of the three that is missing instead of guessing. Optional: `paidBy`, `paymentMethod` (default `CASH`, as in the app), `note` and `date` (default today, never in the future).
 
 - **Who paid:** without `paidBy`, the expense is paid by the member who signed in to the connector. That member is always recorded as the creator.
 - **Marked as AI:** the row gets `created_via = 'AI'` (migration `0008`). The app shows a purple **✦ AI** chip on the expense row, **✦ Added by AI** in its edit dialog, and "AI" on the Spending widget. Sync keeps the mark when the expense is edited in the app. `list_transactions` returns it as `addedVia`.

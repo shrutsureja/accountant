@@ -243,7 +243,7 @@ const addExpenseInput = z.object({
   category: z.string().trim().min(1).max(80),
   paidBy: z.string().trim().min(1).max(80).optional(),
   paymentMethod: z.enum(['CASH', 'UPI', 'OTHER']).default('CASH'),
-  merchant: z.string().trim().max(80).optional(),
+  merchant: z.string().trim().min(1, 'is required: the shop or item name').max(80),
   note: z.string().trim().max(200).optional(),
   date: dateArg.optional(),
   allowDuplicate: z.boolean().default(false),
@@ -268,7 +268,8 @@ const addExpense: ToolDefinition = {
   name: 'add_expense',
   title: 'Add an expense',
   description: 'Adds one expense to the household tracker, marked in the app as added by AI. Use it only when the user asks you to record an expense, and only once per expense. '
-    + 'amount is in Indian rupees (249.5 means ₹249.50). category must be one of the names list_categories returns. paidBy is the family member who paid; leave it out when the user does not say, and the signed-in member is used. '
+    + 'amount, merchant and category are required. If the user did not give the price, the shop or item name, or a clear category, ask them; never guess or invent one. '
+    + 'amount is in Indian rupees (249.5 means ₹249.50). merchant is the shop or item name, as the user said it. category must be one of the names list_categories returns; pick the obvious one only when it clearly fits (petrol is Fuel), otherwise ask. paidBy is the family member who paid; leave it out when the user does not say, and the signed-in member is used. '
     + 'date defaults to today and cannot be in the future. paymentMethod defaults to CASH. If a matching expense (same amount, category and day) already exists, nothing is added and the match is returned: '
     + 'ask the user, and call again with allowDuplicate true only if it really is a separate expense.',
   writes: true,
@@ -279,12 +280,12 @@ const addExpense: ToolDefinition = {
       category: { type: 'string', maxLength: 80, description: 'Category name, as list_categories returns it.' },
       paidBy: { type: 'string', maxLength: 80, description: 'Name of the family member who paid. Defaults to the signed-in member.' },
       paymentMethod: { type: 'string', enum: ['CASH', 'UPI', 'OTHER'], default: 'CASH' },
-      merchant: { type: 'string', maxLength: 80, description: 'Where or what, for example "Big Bazaar" or "Auto rickshaw".' },
+      merchant: { type: 'string', minLength: 1, maxLength: 80, description: 'Shop or item name, for example "Big Bazaar" or "Auto rickshaw". Required: ask the user if they did not say.' },
       note: { type: 'string', maxLength: 200 },
       date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Day of the expense, YYYY-MM-DD. Defaults to today.' },
       allowDuplicate: { type: 'boolean', default: false, description: 'Add even if a matching expense exists. Only after the user confirms.' },
     },
-    required: ['amount', 'category'],
+    required: ['amount', 'merchant', 'category'],
     additionalProperties: false,
   },
   async run(args, ctx) {
@@ -330,7 +331,7 @@ const addExpense: ToolDefinition = {
     const id = crypto.randomUUID();
     const occurredAt = expenseTime(date, ctx);
     const timestamp = (ctx.now ?? new Date()).toISOString();
-    const merchant = input.merchant || null;
+    const merchant = input.merchant;
     const note = input.note || null;
     await ctx.db.prepare(`INSERT INTO transactions (id,amount_paise,currency,category_id,paid_by_user_id,payment_method,account_id,merchant,note,occurred_at,source,status,created_by_user_id,updated_by_user_id,created_at,updated_at,client_updated_at,version,created_via)
       VALUES (?,?,'INR',?,?,?,NULL,?,?,?,'MANUAL','CONFIRMED',?,?,?,?,?,1,'AI')`)

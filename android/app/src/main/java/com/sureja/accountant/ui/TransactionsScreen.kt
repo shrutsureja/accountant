@@ -160,6 +160,7 @@ private fun TransactionEditDialog(item: TransactionListItem, categories: List<Ca
         title = { Text("Edit expense") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(AccountantSpacing.sm)) {
+                if (item.addedByAi) AddedByAiChip(long = true)
                 OutlinedTextField(amount, { amount = it.filter { char -> char.isDigit() || char == '.' } }, label = { Text("Amount") }, prefix = { Text("₹ ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 TransactionEditSelector("Category", categories.firstOrNull { it.id == category }?.name ?: "Not categorized") { chooseCategory = true }
                 SelectField("Paid by", members, member, { member = it }, { it.displayName }, { it.id })

@@ -25,6 +25,8 @@ object AccountantColors {
     val Danger = Color(0xFFDC2626)
     val Success = Color(0xFF16A34A)
     val Warning = Color(0xFFF59E0B)
+    val AiLight = Color(0xFFF3E8FF)
+    val AiDark = Color(0xFF7E22CE)
 }
 
 object AccountantSpacing {

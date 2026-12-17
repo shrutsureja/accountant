@@ -127,7 +127,7 @@ private fun RecentRow(item: TransactionListItem) {
         Column(GlanceModifier.defaultWeight()) {
             Text(item.merchant ?: item.categoryName ?: "Expense", maxLines = 1, style = TextStyle(color = WidgetColors.text, fontSize = 15.sp))
             Text(
-                listOfNotNull(item.categoryName.takeIf { item.merchant != null }, shortDate(item.occurredAt)).joinToString(" · "),
+                listOfNotNull(item.categoryName.takeIf { item.merchant != null }, shortDate(item.occurredAt), "AI".takeIf { item.addedByAi }).joinToString(" · "),
                 maxLines = 1,
                 style = TextStyle(color = WidgetColors.muted, fontSize = 13.sp),
             )

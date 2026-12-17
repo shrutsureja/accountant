@@ -22,6 +22,7 @@ export function mapTransaction(row: Row): Record<string, unknown> {
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
     version: row.version,
+    createdVia: row.created_via ?? 'APP',
   };
 }
 

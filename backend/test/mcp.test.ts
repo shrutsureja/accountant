@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { handleMcpRequest } from '../src/mcp/server';
 import { authorizePage } from '../src/mcp/authorize';
-import { formatRupees, monthRange, parseUtcOffset, type ToolContext } from '../src/mcp/tools';
+import { expenseTime, formatRupees, monthRange, parseUtcOffset, rupeesToPaise, type ToolContext } from '../src/mcp/tools';
 // @ts-expect-error Runtime Node 22 supports SQLite; installed types predate the experimental module.
 import { DatabaseSync } from 'node:sqlite';
 
 function fakeD1() {
   const sql = new DatabaseSync(':memory:');
-  sql.exec(readFileSync(new URL('../migrations/0001_initial.sql', import.meta.url), 'utf8'));
+  for (const file of ['0001_initial.sql', '0005_sync_timestamps.sql', '0008_created_via.sql']) {
+    sql.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+  }
   sql.exec(`INSERT INTO users VALUES ('u1','shrut','Shrut','pbkdf2:x','S','2026-01-01','2026-01-01'),('u2','alpa','Alpa','pbkdf2:x','A','2026-01-01','2026-01-01');
     INSERT INTO categories (id,name,created_at,updated_at) VALUES ('food','Food','2026-01-01','2026-01-01'),('fuel','Fuel','2026-01-01','2026-01-01');`);
   let n = 0;
@@ -28,12 +30,13 @@ function fakeD1() {
         bind(...values: Array<string | number | null>) { args = values; return bound; },
         async first() { return sql.prepare(query).get(...args) ?? null; },
         async all() { return { results: sql.prepare(query).all(...args) }; },
+        async run() { const info = sql.prepare(query).run(...args); return { meta: { changes: Number(info.changes) } }; },
       };
       return bound;
     },
   };
   // 2026-12-15 12:00 IST
-  return { db: db as unknown as D1Database, utcOffset: '+05:30', now: new Date('2026-12-15T06:30:00Z') } satisfies ToolContext;
+  return { db: db as unknown as D1Database, utcOffset: '+05:30', userId: 'u1', now: new Date('2026-12-15T06:30:00Z'), sql } satisfies ToolContext & { sql: unknown };
 }
 
 const rpc = (ctx: ToolContext, body: unknown) => handleMcpRequest(new Request('https://x/mcp', { method: 'POST', body: JSON.stringify(body) }), ctx);
@@ -61,7 +64,9 @@ describe('MCP server', () => {
     expect((await rpc(ctx, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
     const list = await (await rpc(ctx, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json() as any;
     expect(list.result.tools.map((tool: { name: string }) => tool.name)).toContain('get_spending_dashboard');
-    expect(list.result.tools.every((tool: any) => tool.annotations.readOnlyHint)).toBe(true);
+    const writers = list.result.tools.filter((tool: any) => !tool.annotations.readOnlyHint).map((tool: any) => tool.name);
+    expect(writers).toEqual(['add_expense']);
+    expect(list.result.tools.find((tool: any) => tool.name === 'add_expense').annotations.destructiveHint).toBe(false);
     const unknown = await (await rpc(ctx, { jsonrpc: '2.0', id: 3, method: 'resources/list' })).json() as any;
     expect(unknown.error.code).toBe(-32601);
     expect((await handleMcpRequest(new Request('https://x/mcp'), ctx)).status).toBe(405);
@@ -112,5 +117,70 @@ describe('authorize page', () => {
     expect(page).not.toContain('<script>alert');
     expect(page).toContain('&#60;script&#62;');
     expect(page).toContain('value="h&#34;1"');
+  });
+});
+
+describe('add_expense', () => {
+  const row = (ctx: ReturnType<typeof fakeD1>, id: string) => (ctx.sql as any).prepare('SELECT * FROM transactions WHERE id=?').get(id);
+
+  it('converts rupees and builds the time like the app', () => {
+    const ctx = fakeD1();
+    expect(rupeesToPaise(249.5)).toBe(24_950);
+    expect(rupeesToPaise(0.1 + 0.2)).toBe(30);
+    expect(() => rupeesToPaise(1.005)).toThrow(/2 decimal places/);
+    expect(expenseTime('2026-12-15', ctx)).toBe('2026-12-15T12:00:00.000+05:30'); // now, in IST
+    expect(expenseTime('2026-12-10', ctx)).toBe('2026-12-10T12:00:00.000+05:30');
+  });
+
+  it('adds a confirmed expense paid by the signed-in member and marks it as added by AI', async () => {
+    const ctx = fakeD1();
+    const result = await call(ctx, 'add_expense', { amount: 120, category: 'fuel', merchant: 'HP petrol pump' });
+    expect(result.isError).toBe(false);
+    const data = result.structuredContent;
+    expect(data.added).toBe(true);
+    expect(data.expense).toMatchObject({ category: 'Fuel', paidBy: 'Shrut', addedBy: 'Shrut', paymentMethod: 'CASH', addedVia: 'AI', amount: { paise: 12_000 } });
+    expect(row(ctx, data.expense.id)).toMatchObject({
+      amount_paise: 12_000, category_id: 'fuel', paid_by_user_id: 'u1', created_by_user_id: 'u1', source: 'MANUAL', status: 'CONFIRMED',
+      created_via: 'AI', occurred_at: '2026-12-15T12:00:00.000+05:30', merchant: 'HP petrol pump', note: null,
+    });
+    const dashboard = await call(ctx, 'get_spending_dashboard');
+    expect(dashboard.structuredContent.today.total.paise).toBe(37_000);
+    const listed = await call(ctx, 'list_transactions', { search: 'HP petrol' });
+    expect(listed.structuredContent.transactions[0].addedVia).toBe('AI');
+    const app = await call(ctx, 'list_transactions', { search: 'Big Bazaar' });
+    expect(app.structuredContent.transactions[0].addedVia).toBe('APP');
+  });
+
+  it('uses the named payer, payment method and an earlier date', async () => {
+    const ctx = fakeD1();
+    const data = (await call(ctx, 'add_expense', { amount: 49.99, category: 'Food', paidBy: 'alpa', paymentMethod: 'UPI', date: '2026-12-10', note: 'Milk' })).structuredContent;
+    expect(row(ctx, data.expense.id)).toMatchObject({ amount_paise: 4_999, paid_by_user_id: 'u2', created_by_user_id: 'u1', payment_method: 'UPI', occurred_at: '2026-12-10T12:00:00.000+05:30', note: 'Milk' });
+    expect(data.expense.paidBy).toBe('Alpa');
+  });
+
+  it('refuses a likely duplicate unless allowed, and points at expenses waiting for review', async () => {
+    const ctx = fakeD1();
+    const duplicate = (await call(ctx, 'add_expense', { amount: 250, category: 'Food' })).structuredContent;
+    expect(duplicate).toMatchObject({ added: false, existing: { merchant: 'Big Bazaar', status: 'CONFIRMED' } });
+    expect((await call(ctx, 'add_expense', { amount: 250, category: 'Food', allowDuplicate: true })).structuredContent.added).toBe(true);
+    const detected = (await call(ctx, 'add_expense', { amount: 70, category: 'Fuel' })).structuredContent;
+    expect(detected.added).toBe(false);
+    expect(detected.reason).toMatch(/waiting for review/);
+  });
+
+  it('explains bad input without saving anything', async () => {
+    const ctx = fakeD1();
+    const count = () => (ctx.sql as any).prepare('SELECT COUNT(*) n FROM transactions').get().n;
+    const before = count();
+    const category = await call(ctx, 'add_expense', { amount: 10, category: 'Movies' });
+    expect(category.isError).toBe(true);
+    expect(category.content[0]?.text).toBe('No category named "Movies". Use one of: Food, Fuel.');
+    expect((await call(ctx, 'add_expense', { amount: 10, category: 'Food', paidBy: 'Bob' })).content[0]?.text).toMatch(/^No family member named "Bob". Use one of: Alpa, Shrut/);
+    expect((await call(ctx, 'add_expense', { amount: 10, category: 'Food', date: '2026-12-16' })).content[0]?.text).toMatch(/in the future/);
+    expect((await call(ctx, 'add_expense', { amount: 10.555, category: 'Food' })).content[0]?.text).toMatch(/2 decimal places/);
+    expect((await call(ctx, 'add_expense', { amount: -5, category: 'Food' })).content[0]?.text).toMatch(/^Invalid arguments: amount/);
+    expect((await call(ctx, 'add_expense', { category: 'Food' })).isError).toBe(true);
+    expect((await call({ ...ctx, userId: undefined }, 'add_expense', { amount: 10, category: 'Food' })).content[0]?.text).toMatch(/Sign in/);
+    expect(count()).toBe(before);
   });
 });

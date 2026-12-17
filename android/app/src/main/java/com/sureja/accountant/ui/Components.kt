@@ -11,6 +11,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -127,6 +129,7 @@ fun TransactionRow(item: TransactionListItem, onClick: () -> Unit = {}) {
                 Surface(color = AccountantColors.BlueLight, shape = MaterialTheme.shapes.small) {
                     Text(item.memberName.ifBlank { "Unknown" }, Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = AccountantColors.BlueDark, maxLines = 1)
                 }
+                if (item.addedByAi) AddedByAiChip()
                 Text("·", style = MaterialTheme.typography.labelSmall, color = AccountantColors.SecondaryText)
                 Text(
                     runCatching { OffsetDateTime.parse(item.occurredAt).format(DateTimeFormatter.ofPattern("d MMM, h:mm a")) }.getOrDefault(item.occurredAt),
@@ -139,6 +142,20 @@ fun TransactionRow(item: TransactionListItem, onClick: () -> Unit = {}) {
             }
         }
         MoneyText(item.amountPaise, Modifier.align(Alignment.Top).padding(top = 2.dp), fontSize = 17)
+    }
+}
+
+/** Marks an expense that an AI assistant added through the Claude connector. */
+@Composable
+fun AddedByAiChip(modifier: Modifier = Modifier, long: Boolean = false) {
+    Surface(color = AccountantColors.AiLight, shape = MaterialTheme.shapes.small, modifier = modifier) {
+        Text(
+            if (long) "✦ Added by AI" else "✦ AI",
+            Modifier.padding(horizontal = 8.dp, vertical = 3.dp).semantics { contentDescription = "Added by AI" },
+            style = MaterialTheme.typography.labelSmall,
+            color = AccountantColors.AiDark,
+            maxLines = 1,
+        )
     }
 }
 

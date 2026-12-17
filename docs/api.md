@@ -15,4 +15,4 @@ All timestamps are ISO 8601 with offsets. All money values are integer paise. On
 
 ## Claude connector
 
-`/mcp` is a read-only MCP server for Claude, protected by OAuth 2.1 with a username + PIN sign-in page at `/authorize`. See [claude-connector.md](claude-connector.md).
+`/mcp` is an MCP server for Claude that reads household spending and can add an expense (`add_expense`),, protected by OAuth 2.1 with a username + PIN sign-in page at `/authorize`. See [claude-connector.md](claude-connector.md).

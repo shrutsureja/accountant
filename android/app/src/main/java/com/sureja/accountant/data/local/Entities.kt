@@ -1,5 +1,6 @@
 package com.sureja.accountant.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -75,7 +76,12 @@ data class TransactionEntity(
     val deletedAt: String? = null,
     val version: Int = 1,
     val syncStatus: SyncStatus,
+    /** APP for expenses added in the app, AI for ones an assistant added through the Claude connector. */
+    @ColumnInfo(defaultValue = CREATED_VIA_APP) val createdVia: String = CREATED_VIA_APP,
 )
+
+const val CREATED_VIA_APP = "APP"
+const val CREATED_VIA_AI = "AI"
 
 @Entity(tableName = "merchant_rules", indices = [Index(value = ["merchantPattern"], unique = true)])
 data class MerchantRuleEntity(
@@ -109,7 +115,10 @@ data class TransactionListItem(
     val updatedByUserId: String,
     val syncStatus: SyncStatus,
     val createdByUserId: String,
-)
+    val createdVia: String = CREATED_VIA_APP,
+) {
+    val addedByAi: Boolean get() = createdVia == CREATED_VIA_AI
+}
 
 data class NamedAmount(val id: String, val name: String, val amountPaise: Long)
 data class DayAmount(val day: String, val amountPaise: Long)

@@ -7,7 +7,7 @@ import type { Bindings } from './types';
 
 type McpProps = { userId: string; displayName: string };
 
-/** The Claude connector: a read-only MCP endpoint behind OAuth. */
+/** The Claude connector: an MCP endpoint behind OAuth. Its tools read, except add_expense. */
 const mcpHandler = {
   async fetch(request: Request, env: Bindings, ctx: OAuthResourceContext<McpProps>): Promise<Response> {
     if (!ctx.auth.scope.includes(MCP_SCOPE)) return insufficientScope(ctx.auth, [MCP_SCOPE]);
@@ -16,7 +16,7 @@ const mcpHandler = {
     if (!user || !user.pin_hash.startsWith('pbkdf2:')) {
       return Response.json({ error: 'invalid_token' }, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } });
     }
-    return handleMcpRequest(request, { db: env.DB, utcOffset: parseUtcOffset(env.HOUSEHOLD_UTC_OFFSET) });
+    return handleMcpRequest(request, { db: env.DB, utcOffset: parseUtcOffset(env.HOUSEHOLD_UTC_OFFSET), userId: ctx.props.userId });
   },
 };
 

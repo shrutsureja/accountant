@@ -14,6 +14,8 @@ npx wrangler deploy --config wrangler.production.toml
 curl --fail https://api.accountant.shrutsureja.com/health
 ```
 
+Apply migrations before deploying: from `0008`, the Worker reads `transactions.created_via`, so deploying first breaks `list_transactions` and `add_expense` until the migration runs.
+
 `JWT_SECRET` is installed as a Worker secret, not a source-code variable. Migration `0007_auth_hardening.sql` disables the published development PIN hash if it is still present. Production PINs must be provisioned privately. Never rerun the initial data import against a populated production database: it would overwrite later edits.
 
 Ten incorrect PINs within 15 minutes lock the account until its PIN is changed. Shrut can use the private, local reset tool to set a new PIN hash, clear that user's login lock, and revoke existing sessions. Keep the production reset tool and any PINs outside the public repository; the member signs in again afterward.

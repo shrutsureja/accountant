@@ -1,7 +1,8 @@
 name: CI
 
+# Runs once per pull request update. Every change reaches main through a PR,
+# so a push trigger would only run the same checks a second time.
 on:
-  push:
   pull_request:
 
 jobs:
